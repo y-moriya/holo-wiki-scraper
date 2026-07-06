@@ -23,9 +23,17 @@ app.get("/api/events", async (c) => {
       return c.json({ error: "Failed to parse HTML" }, 500);
     }
     
-    const sectionBody = doc.getElementById("content_block_71-body");
+    const h3Element = doc.getElementById("content_6");
+    if (!h3Element) {
+      return c.json({ error: "h3 element with id 'content_6' not found" }, 500);
+    }
+
+    const titleDiv = h3Element.parentElement;
+    const sectionDiv = titleDiv?.parentElement;
+    const sectionBody = sectionDiv?.querySelector(".wiki-section-body-1");
+
     if (!sectionBody) {
-      return c.json({ error: "Section body not found (content_block_71-body)" }, 500);
+      return c.json({ error: "Section body not found dynamically" }, 500);
     }
     
     const tables = [];
