@@ -74,6 +74,7 @@ app.get("/api/events", async (c) => {
         const titleText = th ? th.textContent?.replace(/\s+/g, " ").trim() : "";
         
         let youtubeUrl = "";
+        let xUrl = "";
         const relatedMembers: string[] = [];
         
         if (tbody) {
@@ -83,6 +84,10 @@ app.get("/api/events", async (c) => {
             const text = link.textContent?.trim() || "";
             if (href.includes("youtube.com/watch") || href.includes("youtu.be")) {
               youtubeUrl = href;
+            } else if (href.includes("x.com/") || href.includes("twitter.com/")) {
+              if (!xUrl) {
+                xUrl = href;
+              }
             } else if (href.includes("seesaawiki.jp/hololivetv/d/")) {
               if (text && !text.includes("wiki内ページ")) {
                 relatedMembers.push(text);
@@ -144,6 +149,7 @@ app.get("/api/events", async (c) => {
           date: finalDate,
           title: finalTitle,
           youtubeUrl: youtubeUrl,
+          xUrl: xUrl,
           relatedMembers: relatedMembers
         });
       }
