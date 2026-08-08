@@ -192,7 +192,14 @@ app.get("/api/events", async (c) => {
             finalDate = isoString;
           }
         }
-        
+        // Skip past events
+        if (finalDate) {
+          const eventDate = new Date(finalDate);
+          if (eventDate < now) {
+            continue;
+          }
+        }
+
         tables.push({
           date: finalDate,
           title: finalTitle,
