@@ -38,7 +38,7 @@ app.get("/api/events", async (c) => {
       return c.json({ error: "Parent wiki-section-1 not found" }, 500);
     }
     
-    const tables = [];
+    const tables: any[] = [];
     let currentDate = "";
     
     const now = new Date();
@@ -54,7 +54,71 @@ app.get("/api/events", async (c) => {
       UTC: "+00:00",
     };
 
-    const elements = [];
+    // Helper: parse date/time from a title text, return { date, title }
+    function parseDateFromTitle(text: string, fallbackDate: string): { date: string; title: string } {
+      // Pattern A: "08/22 19:00-(JST) Title" or "08/22 19:00- Title"
+      const matchTime = text.match(/^(\d{2}\/\d{2})\s+(\d{2}:\d{2})(?:\s*\(([^)]+)\))?\s*-\s*(?:\(([^)]+)\))?\s*(?:\*\d+)?\s*(.*)$/);
+      
+      // Pattern B: "08/23 Title" or "08/20 - 08/25 Title"
+      const matchDateOnly = text.match(/^(\d{2}\/\d{2})\s*(?:-\s*\d{2}\/\d{2}\s*)?(.*)$/);
+
+      if (matchTime) {
+        const datePart = matchTime[1];
+        const timePart = matchTime[2];
+        const tz = matchTime[3] || matchTime[4] || "JST";
+        const title = matchTime[5].trim();
+        
+        const parsedMonth = parseInt(datePart.substring(0, 2), 10);
+        let year = currentYear;
+        if (currentMonth >= 11 && parsedMonth <= 2) year = currentYear + 1;
+        else if (currentMonth <= 2 && parsedMonth >= 11) year = currentYear - 1;
+        
+        const offset = tzOffsets[tz] || "+09:00";
+        const formattedDate = datePart.replace("/", "-");
+        const isoString = `${year}-${formattedDate}T${timePart}:00${offset}`;
+        
+        try {
+          return { date: formatISO(parseISO(isoString)), title };
+        } catch {
+          return { date: isoString, title };
+        }
+      } else if (matchDateOnly) {
+        const datePart = matchDateOnly[1];
+        const title = matchDateOnly[2].trim();
+        
+        const parsedMonth = parseInt(datePart.substring(0, 2), 10);
+        let year = currentYear;
+        if (currentMonth >= 11 && parsedMonth <= 2) year = currentYear + 1;
+        else if (currentMonth <= 2 && parsedMonth >= 11) year = currentYear - 1;
+        
+        const formattedDate = datePart.replace("/", "-");
+        const isoString = `${year}-${formattedDate}T00:00:00+09:00`;
+        
+        try {
+          return { date: formatISO(parseISO(isoString)), title };
+        } catch {
+          return { date: isoString, title };
+        }
+      } else {
+        // Fallback: use fallbackDate with 00:00 JST
+        const tempDate = fallbackDate || "01/01";
+        const parsedMonth = parseInt(tempDate.substring(0, 2), 10);
+        let year = currentYear;
+        if (currentMonth >= 11 && parsedMonth <= 2) year = currentYear + 1;
+        else if (currentMonth <= 2 && parsedMonth >= 11) year = currentYear - 1;
+        
+        const formattedDate = tempDate.replace("/", "-");
+        const isoString = `${year}-${formattedDate}T00:00:00+09:00`;
+        try {
+          return { date: formatISO(parseISO(isoString)), title: text };
+        } catch {
+          return { date: isoString, title: text };
+        }
+      }
+    }
+
+    // Collect table elements from sibling sections
+    const elements: any[] = [];
     let node = currentSection;
     while (node) {
       const h3 = node.querySelector("h3");
@@ -95,7 +159,83 @@ app.get("/api/events", async (c) => {
       if (thead) {
         const th = thead.querySelector("th");
         const titleText = th ? th.textContent?.replace(/\s+/g, " ").trim() : "";
-               let youtubeUrl = "";
+
+        // Check for nested multi-event tables (e.g., ホロライブ甲子園2026)
+        // These have sub-event th elements inside tbody with dates
+        const subEventThs = tbody ? Array.from(tbody.querySelectorAll("th")) : [];
+        const hasSubEvents = subEventThs.length > 0 &&
+          subEventThs.some((subTh: any) =>
+            /\d{2}\/\d{2}/.test(subTh.textContent || "")
+          );
+
+        if (hasSubEvents && tbody) {
+          // Multi-event table: emit each sub-event separately
+          const umbrellaTitle = titleText;
+
+          // Collect shared links (X URL and wiki members) from tbody
+          let sharedXUrl = "";
+          const sharedMembers: string[] = [];
+          const allLinks = tbody.querySelectorAll("a");
+          for (const link of allLinks) {
+            const href = link.getAttribute("href") || "";
+            const text = link.textContent?.trim() || "";
+            if (href.includes("x.com/") || href.includes("twitter.com/")) {
+              if (!sharedXUrl) {
+                sharedXUrl = href;
+              }
+            } else if (href.includes("seesaawiki.jp/hololivetv/d/")) {
+              if (text && !text.includes("wiki内ページ") && !sharedMembers.includes(text)) {
+                sharedMembers.push(text);
+              }
+            }
+          }
+
+          for (const subTh of subEventThs) {
+            const subText = (subTh as any).textContent?.replace(/\s+/g, " ").trim() || "";
+            if (!/\d{2}\/\d{2}/.test(subText)) continue;
+
+            // Find YouTube URL in the next row (adjacent td after th row)
+            let subYoutubeUrl = "";
+            const parentRow = (subTh as any).parentElement;
+            const nextRow = parentRow?.nextElementSibling;
+            if (nextRow) {
+              // Get the index of this th within its row to find the matching td
+              const thIndex = Array.from(parentRow.children).indexOf(subTh);
+              const tds = nextRow.querySelectorAll("td");
+              const matchingTd = tds[thIndex];
+              if (matchingTd) {
+                const tdLink = matchingTd.querySelector("a");
+                if (tdLink) {
+                  const href = tdLink.getAttribute("href") || "";
+                  if (href.includes("youtube.com/watch") || href.includes("youtu.be")) {
+                    subYoutubeUrl = href;
+                  }
+                }
+              }
+            }
+
+            // Parse date/time from sub-event text
+            const parsed = parseDateFromTitle(subText, currentDate);
+
+            // Skip past events
+            if (parsed.date) {
+              const eventDate = new Date(parsed.date);
+              if (eventDate < now) continue;
+            }
+
+            tables.push({
+              date: parsed.date,
+              title: `${umbrellaTitle} ${parsed.title}`.trim(),
+              youtubeUrl: subYoutubeUrl,
+              xUrl: sharedXUrl,
+              relatedMembers: sharedMembers,
+            });
+          }
+          continue;
+        }
+
+        // Standard single-event table
+        let youtubeUrl = "";
         let xUrl = "";
         const relatedMembers: string[] = [];
         
@@ -120,89 +260,20 @@ app.get("/api/events", async (c) => {
           }
         }
 
-        // Extract date, time and timezone from titleText
-        // Pattern A: E.g., "07/24 10:00-(JST) Title" or "06/28 11:00(JST)- Title"
-        const matchTime = titleText.match(/^(\d{2}\/\d{2})\s+(\d{2}:\d{2})(?:\s*\(([^)]+)\))?\s*-\s*(?:\(([^)]+)\))?\s*(?:\*\d+)?\s*(.*)$/);
-        
-        // Pattern B: E.g., "07/23 正式リリース" or "07/20 - 07/25 Title"
-        const matchDateOnly = titleText.match(/^(\d{2}\/\d{2})\s*(?:-\s*\d{2}\/\d{2}\s*)?(.*)$/);
-        
-        let finalDate = "";
-        let finalTitle = titleText;
-        
-        if (matchTime) {
-          const datePart = matchTime[1]; // "MM/DD"
-          const timePart = matchTime[2]; // "HH:MM"
-          const tz = matchTime[3] || matchTime[4] || "JST";
-          finalTitle = matchTime[5].trim();
-          
-          const parsedMonth = parseInt(datePart.substring(0, 2), 10);
-          let year = currentYear;
-          if (currentMonth >= 11 && parsedMonth <= 2) {
-            year = currentYear + 1;
-          } else if (currentMonth <= 2 && parsedMonth >= 11) {
-            year = currentYear - 1;
-          }
-          
-          const offset = tzOffsets[tz] || "+09:00";
-          const formattedDate = datePart.replace("/", "-");
-          const isoString = `${year}-${formattedDate}T${timePart}:00${offset}`;
-          
-          try {
-            finalDate = formatISO(parseISO(isoString));
-          } catch {
-            finalDate = isoString;
-          }
-        } else if (matchDateOnly) {
-          const datePart = matchDateOnly[1]; // "MM/DD"
-          finalTitle = matchDateOnly[2].trim();
-          
-          const parsedMonth = parseInt(datePart.substring(0, 2), 10);
-          let year = currentYear;
-          if (currentMonth >= 11 && parsedMonth <= 2) {
-            year = currentYear + 1;
-          } else if (currentMonth <= 2 && parsedMonth >= 11) {
-            year = currentYear - 1;
-          }
-          
-          const formattedDate = datePart.replace("/", "-");
-          const isoString = `${year}-${formattedDate}T00:00:00+09:00`;
-          
-          try {
-            finalDate = formatISO(parseISO(isoString));
-          } catch {
-            finalDate = isoString;
-          }
-        } else {
-          // Fallback if no date/time found in title, use date header with 00:00 JST
-          let tempDate = currentDate || "01/01";
-          const parsedMonth = parseInt(tempDate.substring(0, 2), 10);
-          let year = currentYear;
-          if (currentMonth >= 11 && parsedMonth <= 2) {
-            year = currentYear + 1;
-          } else if (currentMonth <= 2 && parsedMonth >= 11) {
-            year = currentYear - 1;
-          }
-          
-          const formattedDate = tempDate.replace("/", "-");
-          const isoString = `${year}-${formattedDate}T00:00:00+09:00`;
-          try {
-            finalDate = formatISO(parseISO(isoString));
-          } catch {
-            finalDate = isoString;
-          }
-        }
+        // Parse date/time from title
+        const parsed = parseDateFromTitle(titleText, currentDate);
+
         // Skip past events
-        if (finalDate) {
-          const eventDate = new Date(finalDate);
+        if (parsed.date) {
+          const eventDate = new Date(parsed.date);
           if (eventDate < now) {
             continue;
           }
         }
 
         tables.push({
-          date: finalDate,
-          title: finalTitle,
+          date: parsed.date,
+          title: parsed.title,
           youtubeUrl: youtubeUrl,
           xUrl: xUrl,
           relatedMembers: relatedMembers
