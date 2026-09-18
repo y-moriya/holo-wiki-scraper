@@ -8,7 +8,15 @@ app.get("/", (c) => c.text("Holo Wiki Scraper API. Go to /api/events"));
 
 app.get("/api/events", async (c) => {
   try {
-    const res = await fetch("https://seesaawiki.jp/hololivetv/");
+    const res = await fetch("https://seesaawiki.jp/hololivetv/", {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept":
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+      },
+    });
     if (!res.ok) {
       return c.json({ error: `Failed to fetch wiki: ${res.status}` }, 500);
     }
@@ -119,7 +127,7 @@ app.get("/api/events", async (c) => {
 
     // Collect table elements from sibling sections
     const elements: any[] = [];
-    let node = currentSection;
+    let node: any = currentSection;
     while (node) {
       const h3 = node.querySelector("h3");
       if (h3 && h3.getAttribute("id") !== "content_6") {
@@ -287,4 +295,5 @@ app.get("/api/events", async (c) => {
   }
 });
 
-Deno.serve(app.fetch);
+const port = Number(Deno.env.get("PORT")) || 38520;
+Deno.serve({ port }, app.fetch);
