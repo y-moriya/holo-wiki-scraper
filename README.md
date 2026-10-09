@@ -1,49 +1,56 @@
 # holo-wiki-scraper
 
-ホロライブ非公式wiki（Seesaa Wiki）のイベントスケジュールをスクレイピングし、JSON形式で配信するDeno / Hono製APIサーバーです。
+ホロライブ非公式wiki（Seesaa Wiki）のイベントスケジュールをスクレイピングし、JSON形式で配信するNode.js / Hono / pnpm製APIサーバーです。
 
 ## 動作要件
 
 * **OS**: Ubuntu Server 20.04 / 22.04 / 24.04 LTS 等（Linux）
-* **ランタイム**: [Deno](https://deno.land/) (v1.40+ または v2.x)
+* **ランタイム**: Node.js (v20+)
+* **パッケージマネージャー**: [pnpm](https://pnpm.io/) (v9+)
 * **ネットワーク**: 日本国内のIPアドレス環境（※Seesaa Wikiの海外IP制限を回避するため）
 
 ---
 
 ## セットアップ手順（Ubuntu Server）
 
-### 1. Deno のインストール
+### 1. Node.js と pnpm のインストール
 
-まだ Deno をインストールしていない場合は、以下のコマンドでインストールします。
+Node.js および pnpm が未導入の場合はインストールします。
 
 ```bash
-# unzipが必要な場合があります
-sudo apt update && sudo apt install -y curl unzip git
+# Node.js LTSの導入（NodeSource経由の例）
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt install -y nodejs git
 
-# Deno公式インストーラを実行
-curl -fsSL https://deno.land/install.sh | sh
-
-# PATHを通す (~/.bashrc に追記)
-echo 'export DENO_INSTALL="$HOME/.deno"' >> ~/.bashrc
-echo 'export PATH="$DENO_INSTALL/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
+# pnpmの有効化またはインストール
+corepack enable
+corepack prepare pnpm@latest --activate
+# または npm i -g pnpm
 
 # バージョン確認
-deno --version
+node -v
+pnpm -v
 ```
 
-### 2. リポジトリのクローン
+### 2. リポジトリのクローンと依存関係インストール
 
 ```bash
 git clone https://github.com/y-moriya/holo-wiki-scraper.git
 cd holo-wiki-scraper
+pnpm install
 ```
 
 ### 3. 起動と動作確認
 
 ```bash
 # デフォルトポート（38520）で起動
-deno run --allow-net --allow-env main.ts
+pnpm start
+
+# 開発モード（ファイル監視付き）
+pnpm dev
+
+# テスト実行
+pnpm test
 ```
 
 起動後、別のターミナルやブラウザから動作を確認します。
@@ -66,7 +73,7 @@ curl http://localhost:38520/api/events
   環境変数 `PORT` を指定することで、任意のポート番号に変更可能です。
 
 ```bash
-PORT=40000 deno run --allow-net --allow-env main.ts
+PORT=40000 pnpm start
 ```
 
 ---
@@ -78,7 +85,7 @@ Ubuntu Server上でサーバー再起動時にも自動的に立ち上がるよ�
 ### 1. サービスファイルの作成
 
 `/etc/systemd/system/holo-wiki-scraper.service` を作成します。  
-（※`<YOUR_USER>` はログインユーザー名、パスは実際のクローン先パスに合わせて置き換えてください）
+（※`<YOUR_USER>` はログインユーザー名、パスは実際のクローン先パスやpnpm/nodeのパスに合わせて置き換えてください）
 
 ```ini
 [Unit]
@@ -89,10 +96,11 @@ After=network.target
 Type=simple
 User=<YOUR_USER>
 WorkingDirectory=/home/<YOUR_USER>/holo-wiki-scraper
-ExecStart=/home/<YOUR_USER>/.deno/bin/deno run --allow-net --allow-env main.ts
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+Environment="PORT=38520"
+ExecStart=/usr/bin/pnpm start
 Restart=always
 RestartSec=10
-Environment="PORT=38520"
 
 [Install]
 WantedBy=multi-user.target

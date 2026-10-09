@@ -1,0 +1,16 @@
+[Unit]
+Description=Holo Wiki Scraper API Service
+After=network.target
+
+[Service]
+Type=simple
+User=yu
+WorkingDirectory=/home/yu/project/holo-wiki-scraper
+Environment="PATH=/home/yu/.local/share/mise/installs/node/24/bin:/home/yu/.local/share/vite-plus/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="PORT=38520"
+ExecStart=/home/yu/.local/share/vite-plus/bin/pnpm start
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
