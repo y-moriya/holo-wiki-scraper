@@ -299,9 +299,10 @@ app.get("/api/events", handleEvents);
 app.get("/api/events/", handleEvents);
 
 const port = Number(process.env.PORT) || 38520;
+const hostname = process.env.HOST || "127.0.0.1";
 
 if (process.env.NODE_ENV !== "test") {
-  serve({ fetch: app.fetch, port }, (info) => {
-    console.log(`Listening on http://0.0.0.0:${info.port}`);
+  serve({ fetch: app.fetch, port, hostname }, (info) => {
+    console.log(`Listening on http://${hostname}:${info.port}`);
   });
 }
